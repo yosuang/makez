@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -17,31 +16,18 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// events streams persisted log events and task status.
-// @Summary Stream task events
-// @Description log events carry a monotonic id and EventResponse JSON. status events carry TaskResponse JSON without an id. Last-Event-ID takes precedence over after. Terminal streams close only after all stored events are drained. Reconnect after disconnection with the last received id.
-// @Tags tasks
-// @Produce text/event-stream
-// @Security BearerAuth
-// @Param id path string true "Task ID"
-// @Param Last-Event-ID header integer false "Last received log event ID" minimum(0)
-// @Param after query integer false "Fallback event cursor" minimum(0)
-// @Success 200 {string} string "SSE frames: id, event (log/status), data (JSON)"
-// @Failure 400,401,404,500 {object} ErrorResponse
-// @Router /tasks/{id}/events [get]
-func (s *Server) events(c *echo.Context) error {
+// StreamTaskEvents streams persisted log events and task status.
+func (s *Server) StreamTaskEvents(c *echo.Context, id string, params StreamTaskEventsParams) error {
 	r, w := c.Request(), c.Response()
-	cursor := r.Header.Get("Last-Event-ID")
-	if cursor == "" {
-		cursor = r.URL.Query().Get("after")
-	}
 	var after int64
-	if cursor != "" {
-		n, err := strconv.ParseInt(cursor, 10, 64)
-		if err != nil || n < 0 {
-			return echo.NewHTTPError(400, "invalid event cursor")
-		}
-		after = n
+	switch {
+	case params.LastEventID != nil:
+		after = *params.LastEventID
+	case params.After != nil:
+		after = *params.After
+	}
+	if after < 0 {
+		return echo.NewHTTPError(400, "invalid event cursor")
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -49,7 +35,7 @@ func (s *Server) events(c *echo.Context) error {
 		stop := context.AfterFunc(s.Shutdown, cancel)
 		defer stop()
 	}
-	_, err := s.DB.Get(ctx, workspace(r), c.Param("id"))
+	_, err := s.DB.Get(ctx, workspace(r), id)
 	if err != nil {
 		return err
 	}
@@ -71,11 +57,11 @@ func (s *Server) events(c *echo.Context) error {
 	}
 	reason, err := streamEvents(ctx, w, after, timeout, func(ctx context.Context, after int64) (store.Task, []store.Event, error) {
 		// Fetch status first. A terminal snapshot cannot precede its final committed events.
-		task, err := s.DB.Get(ctx, workspace(r), c.Param("id"))
+		task, err := s.DB.Get(ctx, workspace(r), id)
 		if err != nil {
 			return task, nil, err
 		}
-		events, err := s.DB.Events(ctx, workspace(r), c.Param("id"), after)
+		events, err := s.DB.Events(ctx, workspace(r), id, after)
 		return task, events, err
 	}, s, check)
 	if s.Shutdown != nil && s.Shutdown.Err() != nil {
@@ -84,7 +70,7 @@ func (s *Server) events(c *echo.Context) error {
 	if s.Metrics != nil {
 		s.Metrics.StreamEnds.Add(r.Context(), 1, metric.WithAttributes(attribute.String("reason", reason)))
 	}
-	slog.InfoContext(r.Context(), "SSE closed", "request_id", w.Header().Get("X-Request-ID"), "task_id", c.Param("id"), "workspace_id", workspace(r), "reason", reason)
+	slog.InfoContext(r.Context(), "SSE closed", "request_id", w.Header().Get("X-Request-ID"), "task_id", id, "workspace_id", workspace(r), "reason", reason)
 	return err
 }
 
@@ -151,7 +137,13 @@ func streamEvents(ctx context.Context, w http.ResponseWriter, after int64, timeo
 			if err := deadline(); err != nil {
 				return streamWriteError(ctx, err)
 			}
-			b, err := json.Marshal(EventResponse(event))
+			b, err := json.Marshal(EventResponse{
+				Seq:       event.Seq,
+				RunID:     event.RunID,
+				Type:      event.Type,
+				Payload:   event.Payload,
+				CreatedAt: event.CreatedAt,
+			})
 			if err != nil {
 				return "encode_error", err
 			}

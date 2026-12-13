@@ -46,20 +46,20 @@ fi
 test ! -s "$diff_out"
 '''
 
-# Pin the generator independently of runtime packages; output has no timestamp.
-[tasks.swagger]
-description = "Regenerate OpenAPI docs"
-run = "go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g internal/api/server.go --parseInternal --packageName docs --propertyStrategy pascalcase --output internal/api/docs --outputTypes go,json,yaml"
+[tasks.openapi]
+description = "Generate Echo v5 server routes and models from api/openapi.yaml"
+run = "go generate ./api"
 
-[tasks.swagger-check]
-description = "Fail when generated OpenAPI docs are stale"
+[tasks.openapi-check]
+description = "Fail when generated OpenAPI server code drifts"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g internal/api/server.go --parseInternal --packageName docs --propertyStrategy pascalcase --output "$tmp" --outputTypes go,json,yaml
-diff -ru internal/api/docs "$tmp"
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cp internal/api/api.gen.go "$tmp"
+go generate ./api
+diff -u "$tmp" internal/api/api.gen.go
 '''
 
 [tasks.sqlc]

@@ -21,7 +21,7 @@ jobs:
       - run: mise run lint
       - run: mise run fmt-check
       - run: mise run sqlc-check
-      - run: mise run swagger-check
+      - run: mise run openapi-check
 
   # mise run test-pg is the integration target. This job gives it PostgreSQL 17.11,
   # the same major image as deploy/docker-compose.infra.yaml, and fails if the
