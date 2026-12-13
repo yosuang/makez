@@ -10,18 +10,10 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// artifacts lists immutable results.
-// @Summary List task artifacts
-// @Tags tasks
-// @Produce json
-// @Security BearerAuth
-// @Param id path string true "Task ID"
-// @Success 200 {array} ArtifactResponse
-// @Failure 401,404,500 {object} ErrorResponse
-// @Router /tasks/{id}/artifacts [get]
-func (s *Server) artifacts(c *echo.Context) error {
+// ListTaskArtifacts lists immutable results.
+func (s *Server) ListTaskArtifacts(c *echo.Context, id string) error {
 	r := c.Request()
-	items, err := s.DB.Artifacts(r.Context(), workspace(r), c.Param("id"))
+	items, err := s.DB.Artifacts(r.Context(), workspace(r), id)
 	if err != nil {
 		return err
 	}
@@ -32,19 +24,10 @@ func (s *Server) artifacts(c *echo.Context) error {
 	return c.JSON(200, result)
 }
 
-// download streams a stored artifact.
-// @Summary Download artifact
-// @Tags artifacts
-// @Produce octet-stream
-// @Security BearerAuth
-// @Param id path string true "Artifact ID"
-// @Success 200 {file} file
-// @Header 200 {string} Content-Disposition "attachment; filename=..."
-// @Failure 401,404,500 {object} ErrorResponse
-// @Router /artifacts/{id}/content [get]
-func (s *Server) download(c *echo.Context) error {
+// DownloadArtifact streams a stored artifact.
+func (s *Server) DownloadArtifact(c *echo.Context, id string) error {
 	r, w := c.Request(), c.Response()
-	a, err := s.DB.Artifact(r.Context(), workspace(r), c.Param("id"))
+	a, err := s.DB.Artifact(r.Context(), workspace(r), id)
 	if err != nil {
 		return err
 	}

@@ -108,17 +108,12 @@ func (s *Server) policy() store.SessionPolicy {
 	return s.SessionPolicy
 }
 
-// googleStart begins a browser-bound login transaction.
-// @Summary Sign in with Google
-// @Tags auth
-// @Success 302
-// @Failure 400,503 {object} ErrorResponse
-// @Router /auth/google/start [get]
-func (s *Server) googleStart(c *echo.Context) error {
+// StartGoogleAuth begins a browser-bound login transaction.
+func (s *Server) StartGoogleAuth(c *echo.Context, params StartGoogleAuthParams) error {
 	if s.Google == nil {
 		return echo.NewHTTPError(503, "Google login is not configured")
 	}
-	if path := c.QueryParam("return_to"); path != "" && path != "/" {
+	if params.ReturnTo != nil && *params.ReturnTo != "" && *params.ReturnTo != "/" {
 		return echo.NewHTTPError(400, "unsupported return path")
 	}
 	l, err := s.DB.StartLogin(c.Request().Context())
@@ -129,13 +124,8 @@ func (s *Server) googleStart(c *echo.Context) error {
 	return c.Redirect(http.StatusFound, s.Google.oauth.AuthCodeURL(l.State, oidc.Nonce(l.Nonce), oauth2.S256ChallengeOption(l.Verifier)))
 }
 
-// googleCallback validates and consumes the one-time OIDC transaction.
-// @Summary Complete Google login
-// @Tags auth
-// @Success 303
-// @Failure 401,503 {object} ErrorResponse
-// @Router /auth/google/callback [get]
-func (s *Server) googleCallback(c *echo.Context) error {
+// GoogleAuthCallback validates and consumes the one-time OIDC transaction.
+func (s *Server) GoogleAuthCallback(c *echo.Context, params GoogleAuthCallbackParams) error {
 	if s.Google == nil {
 		return echo.NewHTTPError(503, "Google login is not configured")
 	}
@@ -143,12 +133,19 @@ func (s *Server) googleCallback(c *echo.Context) error {
 	if err != nil {
 		return store.ErrUnauthenticated
 	}
-	l, err := s.DB.ConsumeLogin(c.Request().Context(), c.QueryParam("state"), browser.Value)
+	state := ""
+	if params.State != nil {
+		state = *params.State
+	}
+	l, err := s.DB.ConsumeLogin(c.Request().Context(), state, browser.Value)
 	s.setAuthCookie(c, "login", "", time.Unix(1, 0))
 	if err != nil {
 		return err
 	}
-	code := c.QueryParam("code")
+	code := ""
+	if params.Code != nil {
+		code = *params.Code
+	}
 	if code == "" || len(code) > 4096 {
 		return store.ErrUnauthenticated
 	}
@@ -186,20 +183,8 @@ func (s *Server) googleCallback(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, s.Google.config.FrontendOrigin+"/")
 }
 
-// AccessResponse never includes a refresh token; the browser keeps access in memory.
-type AccessResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int64  `json:"expires_in"`
-}
-
-// refresh exchanges the HttpOnly cookie for a new token pair.
-// @Summary Refresh a browser session
-// @Tags auth
-// @Success 200 {object} AccessResponse
-// @Failure 401,403,503 {object} ErrorResponse
-// @Router /auth/refresh [post]
-func (s *Server) refresh(c *echo.Context) error {
+// RefreshSession exchanges the HttpOnly cookie for a new token pair.
+func (s *Server) RefreshSession(c *echo.Context) error {
 	if err := s.csrf(c); err != nil {
 		return err
 	}
@@ -218,13 +203,8 @@ func (s *Server) refresh(c *echo.Context) error {
 	return c.JSON(200, AccessResponse{AccessToken: pair.Access, TokenType: "Bearer", ExpiresIn: pair.ExpiresIn})
 }
 
-// logout revokes this browser session even if access has expired.
-// @Summary Sign out this session
-// @Tags auth
-// @Success 204
-// @Failure 403,503 {object} ErrorResponse
-// @Router /auth/logout [post]
-func (s *Server) logout(c *echo.Context) error {
+// Logout revokes this browser session even if access has expired.
+func (s *Server) Logout(c *echo.Context) error {
 	if err := s.csrf(c); err != nil {
 		return err
 	}
@@ -237,14 +217,8 @@ func (s *Server) logout(c *echo.Context) error {
 	return c.NoContent(204)
 }
 
-// logoutAll revokes all sessions of the authenticated user.
-// @Summary Sign out all sessions
-// @Tags auth
-// @Security BearerAuth
-// @Success 204
-// @Failure 401,403,503 {object} ErrorResponse
-// @Router /auth/logout-all [post]
-func (s *Server) logoutAll(c *echo.Context) error {
+// LogoutAll revokes all sessions of the authenticated user.
+func (s *Server) LogoutAll(c *echo.Context) error {
 	if err := s.csrf(c); err != nil {
 		return err
 	}
@@ -255,14 +229,8 @@ func (s *Server) logoutAll(c *echo.Context) error {
 	return c.NoContent(204)
 }
 
-// me returns the current human profile.
-// @Summary Get current user
-// @Tags auth
-// @Security BearerAuth
-// @Success 200 {object} store.User
-// @Failure 401,403 {object} ErrorResponse
-// @Router /me [get]
-func (s *Server) me(c *echo.Context) error {
+// GetMe returns the current human profile.
+func (s *Server) GetMe(c *echo.Context) error {
 	u, err := s.DB.Me(c.Request().Context(), store.CurrentPrincipal(c.Request().Context()))
 	if err != nil {
 		return err
@@ -270,35 +238,27 @@ func (s *Server) me(c *echo.Context) error {
 	return c.JSON(200, u)
 }
 
-// workspaces lists only joined workspaces.
-// @Summary List joined workspaces
-// @Tags workspaces
-// @Security BearerAuth
-// @Success 200 {array} store.Workspace
-// @Failure 401,403 {object} ErrorResponse
-// @Router /workspaces [get]
-func (s *Server) workspaces(c *echo.Context) error {
+// ListWorkspaces lists only joined workspaces.
+func (s *Server) ListWorkspaces(c *echo.Context) error {
 	w, err := s.DB.Workspaces(c.Request().Context(), store.CurrentPrincipal(c.Request().Context()))
 	if err != nil {
 		return err
 	}
 	return c.JSON(200, w)
 }
-func (s *Server) members(c *echo.Context) error {
+
+func (s *Server) members(c *echo.Context, workspaceID, userID string) error {
 	ctx := c.Request().Context()
 	p := store.CurrentPrincipal(ctx)
-	ws := c.Param("workspaceID")
 	if c.Request().Method == http.MethodGet {
-		result, err := s.DB.Members(ctx, p, ws)
+		result, err := s.DB.Members(ctx, p, workspaceID)
 		if err != nil {
 			return err
 		}
 		return c.JSON(200, result)
 	}
 	revoke := c.Request().Method == http.MethodDelete
-	body := struct {
-		Role string `json:"role"`
-	}{Role: "Viewer"}
+	body := MemberChangeRequest{Role: "Viewer"}
 	if !revoke {
 		data, err := io.ReadAll(io.LimitReader(c.Request().Body, 1025))
 		if err != nil || len(data) > 1024 {
@@ -308,49 +268,26 @@ func (s *Server) members(c *echo.Context) error {
 			return echo.NewHTTPError(400, "invalid member change")
 		}
 	}
-	if err := s.DB.ChangeMember(ctx, p, ws, c.Param("userID"), body.Role, revoke); err != nil {
+	if err := s.DB.ChangeMember(ctx, p, workspaceID, userID, body.Role, revoke); err != nil {
 		return err
 	}
 	return c.NoContent(204)
 }
 
-// listMembers lists current members for an Admin.
-// @Summary List workspace members
-// @Tags workspaces
-// @Security BearerAuth
-// @Param workspaceID path string true "Workspace ID"
-// @Success 200 {array} store.Member
-// @Failure 401,403,404,503 {object} ErrorResponse
-// @Router /workspaces/{workspaceID}/members [get]
-func (s *Server) listMembers(c *echo.Context) error { return s.members(c) }
-
-// MemberChangeRequest contains the one editable role.
-type MemberChangeRequest struct {
-	Role string `json:"role"`
+// ListWorkspaceMembers lists current members for an Admin.
+func (s *Server) ListWorkspaceMembers(c *echo.Context, workspaceID string) error {
+	return s.members(c, workspaceID, "")
 }
 
-// updateMember changes a member's role while retaining at least one Admin.
-// @Summary Change workspace member role
-// @Tags workspaces
-// @Security BearerAuth
-// @Param workspaceID path string true "Workspace ID"
-// @Param userID path string true "User ID"
-// @Param body body MemberChangeRequest true "New role"
-// @Success 204
-// @Failure 400,401,403,404,409,503 {object} ErrorResponse
-// @Router /workspaces/{workspaceID}/members/{userID} [patch]
-func (s *Server) updateMember(c *echo.Context) error { return s.members(c) }
+// UpdateWorkspaceMember changes a member's role while retaining at least one Admin.
+func (s *Server) UpdateWorkspaceMember(c *echo.Context, workspaceID string, userID string) error {
+	return s.members(c, workspaceID, userID)
+}
 
-// removeMember revokes an existing membership.
-// @Summary Revoke workspace membership
-// @Tags workspaces
-// @Security BearerAuth
-// @Param workspaceID path string true "Workspace ID"
-// @Param userID path string true "User ID"
-// @Success 204
-// @Failure 401,403,404,409,503 {object} ErrorResponse
-// @Router /workspaces/{workspaceID}/members/{userID} [delete]
-func (s *Server) removeMember(c *echo.Context) error { return s.members(c) }
+// RemoveWorkspaceMember revokes an existing membership.
+func (s *Server) RemoveWorkspaceMember(c *echo.Context, workspaceID string, userID string) error {
+	return s.members(c, workspaceID, userID)
+}
 
 func publicAuth(method, path string) bool {
 	return method == http.MethodGet && (path == "/v1/auth/google/start" || path == "/v1/auth/google/callback") || method == http.MethodPost && (path == "/v1/auth/refresh" || path == "/v1/auth/logout")

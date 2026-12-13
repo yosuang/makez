@@ -1,0 +1,919 @@
+openapi: 3.0.3
+info:
+  title: Makez API
+  version: 1.0.0
+  description: >-
+    Workspace-scoped task execution. SSE emits log events with resumable IDs and
+    status snapshots; it closes after terminal events are drained.
+
+servers:
+  - url: /
+    description: Current Makez Server
+
+tags:
+  - name: auth
+    description: Browser OIDC sign-in, session refresh, sign-out, and current user profile
+  - name: workspaces
+    description: Joined workspaces and workspace membership administration
+  - name: agents
+    description: Registered agent adapters
+  - name: tasks
+    description: Workspace-scoped task submission, inspection, cancellation, SSE events, and artifacts
+  - name: artifacts
+    description: Immutable archived artifact downloads
+
+paths:
+  /v1/auth/google/start:
+    get:
+      operationId: StartGoogleAuth
+      summary: Sign in with Google
+      tags: [auth]
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: Optional return path (only "/" is supported)
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Found
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/auth/google/callback:
+    get:
+      operationId: GoogleAuthCallback
+      summary: Complete Google login
+      tags: [auth]
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: OIDC state parameter
+          schema:
+            type: string
+        - name: code
+          in: query
+          required: false
+          description: Authorization code
+          schema:
+            type: string
+      responses:
+        '303':
+          description: See Other
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/auth/refresh:
+    post:
+      operationId: RefreshSession
+      summary: Refresh a browser session
+      tags: [auth]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/auth/logout:
+    post:
+      operationId: Logout
+      summary: Sign out this session
+      tags: [auth]
+      responses:
+        '204':
+          description: No Content
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/auth/logout-all:
+    post:
+      operationId: LogoutAll
+      summary: Sign out all sessions
+      tags: [auth]
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/me:
+    get:
+      operationId: GetMe
+      summary: Get current user
+      tags: [auth]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/workspaces:
+    get:
+      operationId: ListWorkspaces
+      summary: List joined workspaces
+      tags: [workspaces]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/workspaces/{workspaceID}/members:
+    get:
+      operationId: ListWorkspaceMembers
+      summary: List workspace members
+      tags: [workspaces]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceID
+          in: path
+          required: true
+          description: Workspace ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/workspaces/{workspaceID}/members/{userID}:
+    patch:
+      operationId: UpdateWorkspaceMember
+      summary: Change workspace member role
+      tags: [workspaces]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceID
+          in: path
+          required: true
+          description: Workspace ID
+          schema:
+            type: string
+        - name: userID
+          in: path
+          required: true
+          description: User ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: New role
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberChangeRequest'
+      responses:
+        '204':
+          description: No Content
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: RemoveWorkspaceMember
+      summary: Revoke workspace membership
+      tags: [workspaces]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceID
+          in: path
+          required: true
+          description: Workspace ID
+          schema:
+            type: string
+        - name: userID
+          in: path
+          required: true
+          description: User ID
+          schema:
+            type: string
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/agents:
+    get:
+      operationId: ListAgents
+      summary: List agents
+      tags: [agents]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdapterIdentity'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/tasks:
+    post:
+      operationId: SubmitTask
+      summary: Submit task
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 1–128 bytes; reuse only with identical input
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        description: Task input; unknown fields and multiple JSON objects are rejected
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitRequest'
+      responses:
+        '202':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+    get:
+      operationId: ListTasks
+      summary: List tasks
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/tasks/{id}:
+    get:
+      operationId: GetTask
+      summary: Get task
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/tasks/{id}/cancel:
+    post:
+      operationId: CancelTask
+      summary: Cancel task
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/tasks/{id}/events:
+    get:
+      operationId: StreamTaskEvents
+      summary: Stream task events
+      description: >-
+        log events carry a monotonic id and EventResponse JSON. status events
+        carry TaskResponse JSON without an id. Last-Event-ID takes precedence
+        over after. Terminal streams close only after all stored events are
+        drained. Reconnect after disconnection with the last received id.
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Last received log event ID
+          x-go-name: LastEventID
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: after
+          in: query
+          required: false
+          description: Fallback event cursor
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: 'SSE frames: id, event (log/status), data (JSON — EventResponse for log, TaskResponse for status)'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/tasks/{id}/artifacts:
+    get:
+      operationId: ListTaskArtifacts
+      summary: List task artifacts
+      tags: [tasks]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ArtifactResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /v1/artifacts/{id}/content:
+    get:
+      operationId: DownloadArtifact
+      summary: Download artifact
+      tags: [artifacts]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Artifact ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          headers:
+            Content-Disposition:
+              description: attachment; filename=...
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        Enter a Makez access token or configured machine key. Human business
+        requests also require the X-Makez-Workspace-ID header.
+
+  responses:
+    ErrorResponse:
+      description: Public API error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      description: Public API error message.
+      required: [error, code, request_id]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        request_id:
+          type: string
+          x-go-name: RequestID
+
+    AccessResponse:
+      type: object
+      description: Browser access token payload (refresh token stays in HttpOnly cookie).
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+        expires_in:
+          type: integer
+          format: int64
+
+    MemberChangeRequest:
+      type: object
+      description: Workspace member role update payload.
+      required: [role]
+      properties:
+        role:
+          type: string
+
+    SubmitRequest:
+      type: object
+      description: Accepted task submission fields.
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          description: Prompt is required and must contain 1–65536 UTF-8 bytes after checking for blank input.
+        config:
+          type: object
+          additionalProperties: true
+          x-go-type: json.RawMessage
+          x-go-type-import:
+            path: encoding/json
+          x-go-type-skip-optional-pointer: true
+        agent_id:
+          type: string
+          default: demo
+          x-go-name: AgentID
+          x-go-type-skip-optional-pointer: true
+        agent_version:
+          type: string
+          default: '1'
+          x-go-type-skip-optional-pointer: true
+        profile_id:
+          type: string
+          default: default
+          x-go-name: ProfileID
+          x-go-type-skip-optional-pointer: true
+        profile_version:
+          type: string
+          default: '1'
+          x-go-type-skip-optional-pointer: true
+        deadline:
+          type: string
+          format: date-time
+          description: Deadline and timeout_seconds are mutually exclusive; an explicit deadline must be 5 seconds to 90 minutes in the future.
+          x-go-type-skip-optional-pointer: true
+        timeout_seconds:
+          type: integer
+          minimum: 5
+          maximum: 5400
+          default: 3600
+          x-go-type-skip-optional-pointer: true
+
+    TaskResponse:
+      type: object
+      description: Public task state and its current run.
+      required:
+        - id
+        - workspace_id
+        - prompt
+        - agent_id
+        - agent_version
+        - profile_id
+        - profile_version
+        - state
+        - deadline
+        - cancel_requested
+        - created_at
+      properties:
+        id:
+          type: string
+          x-go-name: ID
+        workspace_id:
+          type: string
+          x-go-name: WorkspaceID
+        prompt:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+          x-go-type: json.RawMessage
+          x-go-type-import:
+            path: encoding/json
+          x-go-type-skip-optional-pointer: true
+        agent_id:
+          type: string
+          x-go-name: AgentID
+        agent_version:
+          type: string
+        profile_id:
+          type: string
+          x-go-name: ProfileID
+        profile_version:
+          type: string
+        state:
+          $ref: '#/components/schemas/TaskState'
+        reason:
+          type: string
+          x-go-type-skip-optional-pointer: true
+        deadline:
+          type: string
+          format: date-time
+        cancel_requested:
+          type: boolean
+        run:
+          $ref: '#/components/schemas/RunResponse'
+        created_at:
+          type: string
+          format: date-time
+        dispatch_error:
+          type: string
+          x-go-type-skip-optional-pointer: true
+
+    RunResponse:
+      type: object
+      description: Execution state without private parser or plan data.
+      required:
+        - id
+        - task_id
+        - state
+        - backend_id
+        - cursor
+        - observer_epoch
+        - cleanup_state
+        - verified_stopped
+      properties:
+        id:
+          type: string
+          x-go-name: ID
+        task_id:
+          type: string
+          x-go-name: TaskID
+        state:
+          $ref: '#/components/schemas/RunState'
+        backend_id:
+          type: string
+          x-go-name: BackendID
+        sandbox:
+          $ref: '#/components/schemas/SandboxRef'
+        process:
+          $ref: '#/components/schemas/ProcessRef'
+        cursor:
+          type: string
+        observer_epoch:
+          type: integer
+          format: int64
+        exit:
+          $ref: '#/components/schemas/ProcessExit'
+        cleanup_state:
+          $ref: '#/components/schemas/CleanupState'
+          x-go-name: Cleanup
+        verified_stopped:
+          type: boolean
+
+    ArtifactResponse:
+      type: object
+      description: Artifact metadata without its storage key.
+      required: [id, run_id, path, sha256, media_type, size]
+      properties:
+        id:
+          type: string
+          x-go-name: ID
+        run_id:
+          type: string
+          x-go-name: RunID
+        path:
+          type: string
+        sha256:
+          type: string
+          x-go-name: SHA256
+        media_type:
+          type: string
+        size:
+          type: integer
+          format: int64
+
+    EventResponse:
+      type: object
+      description: Replayable task event.
+      required: [seq, run_id, type, payload, created_at]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        run_id:
+          type: string
+          x-go-name: RunID
+        type:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+          x-go-type: json.RawMessage
+          x-go-type-import:
+            path: encoding/json
+        created_at:
+          type: string
+          format: date-time
+
+    AdapterIdentity:
+      type: object
+      x-go-type: core.AdapterIdentity
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      required: [ID, Version]
+      properties:
+        ID:
+          type: string
+        Version:
+          type: string
+
+    TaskState:
+      type: string
+      x-go-type: core.TaskState
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      enum:
+        - QUEUED
+        - RUNNING
+        - CANCELING
+        - SUCCEEDED
+        - FAILED
+        - CANCELED
+
+    RunState:
+      type: string
+      x-go-type: core.RunState
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      enum:
+        - PREPARING
+        - STARTING
+        - RUNNING
+        - STOPPING
+        - FINALIZING
+        - SUCCEEDED
+        - FAILED
+        - CANCELED
+
+    CleanupState:
+      type: string
+      x-go-type: core.CleanupState
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      enum:
+        - NOT_REQUIRED
+        - PENDING
+        - DONE
+        - BLOCKED
+
+    OperationKey:
+      type: object
+      x-go-type: core.OperationKey
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      properties:
+        WorkspaceID:
+          type: string
+        TaskID:
+          type: string
+        RunID:
+          type: string
+        Step:
+          type: string
+          description: Stable logical step; never a Temporal Activity attempt.
+
+    SandboxRef:
+      type: object
+      x-go-type: core.SandboxRef
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      properties:
+        BackendID:
+          type: string
+        ID:
+          type: string
+        Key:
+          $ref: '#/components/schemas/OperationKey'
+
+    ProcessRef:
+      type: object
+      x-go-type: core.ProcessRef
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      properties:
+        Sandbox:
+          $ref: '#/components/schemas/SandboxRef'
+        ID:
+          type: string
+          description: Stable execution receipt, not an unqualified reusable OS PID.
+        Key:
+          $ref: '#/components/schemas/OperationKey'
+
+    ProcessExit:
+      type: object
+      x-go-type: core.ProcessExit
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/core
+      properties:
+        Code:
+          type: integer
+        Signal:
+          type: string
+        FinishedAt:
+          type: string
+          format: date-time
+
+    User:
+      type: object
+      x-go-type: store.User
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/store
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+
+    Workspace:
+      type: object
+      x-go-type: store.Workspace
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/store
+      required: [id, slug, role, authz_version]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        role:
+          type: string
+        authz_version:
+          type: integer
+          format: int64
+
+    Member:
+      type: object
+      x-go-type: store.Member
+      x-go-type-import:
+        path: github.com/makez-dev/makez/internal/store
+      required: [user_id, display_name, role]
+      properties:
+        user_id:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
