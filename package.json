@@ -1,14 +1,18 @@
 {
   "name": "makez",
   "private": true,
-  "packageManager": "pnpm@12.14.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vp -C apps/web dev",
+    "build": "vp -C apps/web build",
+    "preview": "vp -C apps/web preview",
+    "check": "vp check"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  },
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
-  "scripts": {
-    "dev": "pnpm --dir apps/web dev",
-    "build": "pnpm --dir apps/web build",
-    "preview": "pnpm --dir apps/web preview",
-    "check": "pnpm --dir packages/ui exec tsc --noEmit && pnpm --dir apps/web check"
-  }
+  "packageManager": "pnpm@12.29.0"
 }

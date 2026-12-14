@@ -10,6 +10,4 @@ export default defineConfig({
   preview: { host: "127.0.0.1", port: 4173, strictPort: true },
   resolve: { tsconfigPaths: true },
   plugins: [tanstackRouter({ target: "react" }), tailwindcss(), react()],
-  fmt: { ignorePatterns: ["src/routeTree.gen.ts"] },
-  lint: { ignorePatterns: ["src/routeTree.gen.ts"] },
 });

@@ -6,29 +6,25 @@
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "check": "vp check && tsc --noEmit"
+    "check": "vp check"
   },
   "dependencies": {
     "@makez/ui": "workspace:*",
-    "@tanstack/react-router": "1.170.46",
-    "lucide-react": "1.88.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@tanstack/react-router": "1.171.0",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4.3.5",
-    "@tanstack/router-plugin": "1.170.0",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
-    "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
-    "vite-plus": "1.8.0"
-  },
-  "engines": {
-    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
-  },
-  "packageManager": "pnpm@12.14.0"
+    "@tanstack/router-plugin": "1.170.1",
+    "@types/node": "26.6.12",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
 }
