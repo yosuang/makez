@@ -117,7 +117,7 @@ func dispatchOnce(ctx context.Context, db *store.Store, c client.Client) {
 			} else if store.IsTerminal(t.State) {
 				err = nil
 			} else if t.Run != nil {
-				if _, err = c.DescribeWorkflowExecution(opCtx, ID(row.WorkspaceID, row.TaskID), ""); err == nil {
+				if _, err = c.DescribeWorkflow(opCtx, ID(row.WorkspaceID, row.TaskID), ""); err == nil {
 					err = start(opCtx, c, ID(row.WorkspaceID, row.TaskID), Task, in)
 				}
 			} else {
@@ -185,14 +185,14 @@ func reconcile(ctx context.Context, db *store.Store, c client.Client, cursor sto
 			continue
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		desc, err := c.DescribeWorkflowExecution(checkCtx, ID(t.WorkspaceID, t.ID), "")
+		desc, err := c.DescribeWorkflow(checkCtx, ID(t.WorkspaceID, t.ID), "")
 		cancel()
 		_, missing := errors.AsType[*serviceerror.NotFound](err)
 		if err != nil && !missing {
 			slog.Warn("workflow inspection failed", "task_id", t.ID, "error_type", fmt.Sprintf("%T", err))
 			continue
 		}
-		if err == nil && desc.WorkflowExecutionInfo.Status == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
+		if err == nil && desc.Status == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
 			continue
 		}
 		in := Input{t.WorkspaceID, t.ID}
