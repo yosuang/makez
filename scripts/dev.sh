@@ -8,7 +8,7 @@ for dependency in go docker jq openssl pnpm; do
     exit 1
   }
 done
-pnpm --dir apps/web install --frozen-lockfile
+pnpm install --frozen-lockfile
 docker compose version >/dev/null
 compose=(docker compose -f deploy/docker-compose.infra.yaml)
 
