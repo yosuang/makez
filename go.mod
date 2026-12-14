@@ -1,6 +1,6 @@
 module github.com/makez-dev/makez
 
-go 1.27.2
+go 1.27.5
 
 require (
 	github.com/casbin/casbin/v2 v2.135.0
