@@ -2,9 +2,9 @@
 # Keep the Go pin equal to the go directive in go.mod.
 
 [tools]
-go = "1.27.2"
-"golangci-lint" = "2.15.0"
-"aqua:sqlc-dev/sqlc" = "1.29.0"
+go = "1.27.5"
+"golangci-lint" = "2.16.0"
+"aqua:sqlc-dev/sqlc" = "1.31.1"
 
 [tasks.dev]
 description = "Start the local API, web app, and infrastructure"
