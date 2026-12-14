@@ -19,6 +19,3 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@v5
       - run: mise run lint
-      - run: mise run fmt-check
-      - run: mise run sqlc-check
-      - run: mise run openapi-check

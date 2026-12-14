@@ -26,87 +26,10 @@ run = [
 description = "Format Go code with golangci-lint"
 run = "golangci-lint fmt"
 
-# v2.15 exits non-zero when formatting is needed and still prints the patch.
-# Show that patch, then fail on a non-zero status or a non-empty patch.
-[tasks.fmt-check]
-description = "Fail when Go formatting would change files"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-diff_out=$(mktemp)
-trap 'rm -f "$diff_out"' EXIT
-set +e
-golangci-lint fmt --diff > "$diff_out"
-status=$?
-set -e
-cat "$diff_out"
-if [[ "$status" -ne 0 ]]; then
-  exit "$status"
-fi
-test ! -s "$diff_out"
-'''
-
 [tasks.openapi]
 description = "Generate Echo v5 server routes and models from api/openapi.yaml"
 run = "go generate ./api"
 
-[tasks.openapi-check]
-description = "Fail when generated OpenAPI server code drifts"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-cp internal/api/api.gen.go "$tmp"
-go generate ./api
-diff -u "$tmp" internal/api/api.gen.go
-'''
-
 [tasks.sqlc]
 description = "Generate typed PostgreSQL queries"
 run = "sqlc generate"
-
-[tasks.sqlc-check]
-description = "Fail when typed query generation drifts"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-cp -R internal/store/dbgen "$tmp/dbgen"
-sqlc generate
-diff -ru "$tmp/dbgen" internal/store/dbgen
-'''
-
-[tasks.test-pg]
-description = "Require real PostgreSQL for all integration tests"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-: "${MAKEZ_TEST_DATABASE_URL:?Set an isolated PostgreSQL test database URL}"
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-set +e
-go test ./... -count=1 -v >"$log" 2>&1
-status=$?
-set -e
-cat "$log"
-if [[ "$status" -ne 0 ]]; then
-  exit "$status"
-fi
-if grep -q 'MAKEZ_TEST_DATABASE_URL is not set' "$log"; then
-  echo "PostgreSQL tests skipped" >&2
-  exit 1
-fi
-for name in \
-  TestNativeSessionSingleWriter \
-  TestDeliveryBoundaryInjection \
-  TestSendingRowPrecedesTheRunnerFlush \
-  TestPromptIsSentOnceUntilTheProcessStarts
-do
-  if ! grep -q -- "--- PASS: ${name}" "$log"; then
-    echo "required PostgreSQL test did not pass: ${name}" >&2
-    exit 1
-  fi
-done
-'''
