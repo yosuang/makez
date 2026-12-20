@@ -15,7 +15,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	go.temporal.io/api v1.64.3
+	go.temporal.io/api v1.64.6
 	go.temporal.io/sdk v1.52.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/net v0.63.0
